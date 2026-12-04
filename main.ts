@@ -5,7 +5,7 @@
 // as the kit's library writes it. Nothing here is hand-rolled: the
 // dossier comes from vendor/makefun-game.ts, copied unchanged from the kit.
 
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildDossier } from './vendor/makefun-game.ts';
 
@@ -16,8 +16,13 @@ function copyEntry() {
   // Start from a clean output directory so a stale file can never ride in.
   // The grader runs this program twice and demands identical bytes, so
   // nothing here depends on time, order, or the machine it runs on.
-  if (existsSync(OUTPUT_DIR)) rmSync(OUTPUT_DIR, { recursive: true, force: true });
+  // Clear only the entries inside the output directory, never the
+  // directory itself: the grader mounts /output read-only for its owner,
+  // and removing it would fail where clearing its contents succeeds.
   mkdirSync(OUTPUT_DIR, { recursive: true });
+  for (const entry of readdirSync(OUTPUT_DIR)) {
+    rmSync(join(OUTPUT_DIR, entry), { recursive: true, force: true });
+  }
 
   const gameDir = join(REPO_ROOT, 'game');
   const shotsDir = join(REPO_ROOT, 'screenshots');
