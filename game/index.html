@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starlight Survey — Chart the Kestrel Reach</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #050914; height: 100%; overflow: hidden; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: #e8f2ff;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #game-wrap { position: relative; width: 1280px; height: 720px; flex: none; }
+  #chart { display: block; width: 1280px; height: 720px; background: #050914; }
+
+  .panel {
+    position: absolute; background: rgba(8, 16, 34, 0.82);
+    border: 1px solid rgba(127, 227, 255, 0.28); border-radius: 8px;
+    backdrop-filter: blur(2px);
+  }
+
+  /* Top bar: the expedition's big figures. */
+  #topbar {
+    top: 12px; left: 12px; right: 12px; height: 74px;
+    display: flex; align-items: center; gap: 28px; padding: 0 20px;
+  }
+  #topbar .brand { line-height: 1.15; }
+  #topbar .brand .title { font-size: 21px; font-weight: 700; letter-spacing: 2px; color: #7fe3ff; }
+  #topbar .brand .sub { font-size: 12px; letter-spacing: 1px; color: #9db4d4; }
+  #topbar .stat { line-height: 1.05; }
+  #topbar .stat .label { font-size: 11px; letter-spacing: 2px; color: #9db4d4; }
+  #topbar .stat .value { font-size: 34px; font-weight: 700; color: #e8f2ff; }
+  #topbar .stat .value.low { color: #ff5a3c; }
+  #fuel-bar-track { width: 150px; height: 8px; background: rgba(255,255,255,0.12); border-radius: 4px; margin-top: 5px; overflow: hidden; }
+  #fuel-bar { height: 100%; width: 100%; background: #7fe3ff; border-radius: 4px; }
+  #fuel-bar.low { background: #ff5a3c; }
+  #topbar .clock { margin-left: auto; text-align: right; }
+  #topbar .clock .value { font-size: 30px; }
+
+  /* Left: where to go next, with the fuel each burn costs. */
+  #dest-panel { top: 98px; left: 12px; width: 218px; padding: 12px; }
+  #dest-panel h2, #log-panel h2 { font-size: 12px; letter-spacing: 2px; color: #7fe3ff; margin-bottom: 8px; }
+  .dest-item {
+    display: flex; justify-content: space-between; align-items: center;
+    width: 100%; padding: 7px 9px; margin-bottom: 5px;
+    background: rgba(127, 227, 255, 0.07); border: 1px solid rgba(127, 227, 255, 0.18);
+    border-radius: 5px; color: #e8f2ff; font-size: 14px; cursor: pointer; text-align: left;
+  }
+  .dest-item:hover { background: rgba(127, 227, 255, 0.16); }
+  .dest-item.selected { border-color: #7fe3ff; background: rgba(127, 227, 255, 0.2); }
+  .dest-item.unaffordable .dest-cost { color: #ff5a3c; }
+  .dest-item.done { opacity: 0.65; }
+  .dest-item.done .dest-cost { color: #7dff9e; }
+  .dest-item .dest-cost { font-weight: 700; font-size: 13px; }
+
+  /* Right: the discovery log, the expedition's memory. */
+  #log-panel { top: 98px; right: 12px; width: 292px; padding: 12px; }
+  .log-entry { margin-bottom: 10px; border-left: 3px solid #7fe3ff; padding-left: 9px; }
+  .log-entry .log-title { font-size: 14px; font-weight: 700; color: #e8f2ff; }
+  .log-entry .log-text { font-size: 12.5px; line-height: 1.35; color: #9db4d4; }
+
+  /* Bottom right: the whole system in miniature. */
+  #minimap-wrap { position: absolute; right: 12px; bottom: 12px; padding: 6px; }
+  #minimap-wrap .mini-label { font-size: 11px; letter-spacing: 2px; color: #9db4d4; margin-bottom: 4px; text-align: center; }
+  #minimap { display: block; width: 220px; height: 220px; }
+
+  /* Bottom centre: what to do next — sits above the controls hint. */
+  #survey-status {
+    position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%);
+    font-size: 14px; letter-spacing: 1.5px; color: #9db4d4;
+    background: rgba(8, 16, 34, 0.82); border: 1px solid rgba(127, 227, 255, 0.28);
+    border-radius: 20px; padding: 8px 18px; white-space: nowrap;
+  }
+  #survey-status.active { color: #7fe3ff; border-color: #7fe3ff; }
+
+  /* Discovery banner: the moment a find lands. */
+  #banner {
+    position: absolute; top: 100px; left: 50%; transform: translateX(-50%);
+    min-width: 520px; max-width: 780px; text-align: center; padding: 14px 26px;
+    background: rgba(8, 16, 34, 0.92); border: 1px solid #7fe3ff; border-radius: 8px;
+    box-shadow: 0 0 32px rgba(127, 227, 255, 0.25);
+    opacity: 0; pointer-events: none; transition: opacity 0.3s;
+  }
+  #banner.show { opacity: 1; }
+  #banner-title { font-size: 24px; font-weight: 800; letter-spacing: 3px; color: #7fe3ff; }
+  #banner-text { font-size: 15px; color: #e8f2ff; margin-top: 4px; line-height: 1.4; }
+
+  /* Win / lose overlay. */
+  #phase-overlay {
+    position: absolute; inset: 0; display: none;
+    align-items: center; justify-content: center; flex-direction: column;
+    background: rgba(5, 9, 20, 0.72); text-align: center; padding: 40px;
+  }
+  #phase-overlay.show { display: flex; }
+  #phase-title { font-size: 44px; font-weight: 800; letter-spacing: 6px; color: #7fe3ff; }
+  #phase-text { font-size: 18px; color: #e8f2ff; margin-top: 14px; max-width: 640px; line-height: 1.5; }
+  #phase-hint { font-size: 14px; color: #9db4d4; margin-top: 22px; letter-spacing: 1px; }
+
+  #controls-hint {
+    position: absolute; left: 12px; bottom: 12px; font-size: 12px; color: #9db4d4;
+    background: rgba(8, 16, 34, 0.82); border: 1px solid rgba(127, 227, 255, 0.28);
+    border-radius: 6px; padding: 7px 12px; letter-spacing: 0.5px;
+  }
+</style>
+</head>
+<body>
+<div id="game-wrap">
+  <canvas id="chart" width="1280" height="720"></canvas>
+
+  <div id="topbar" class="panel">
+    <div class="brand">
+      <div class="title">STARLIGHT SURVEY</div>
+      <div class="sub">WAYFINDER &middot; KESTREL REACH &middot; EXPEDITION 7</div>
+    </div>
+    <div class="stat">
+      <div class="label">FUEL</div>
+      <div class="value"><span id="fuel-value">100</span><span style="font-size:18px"> / 100</span></div>
+      <div id="fuel-bar-track"><div id="fuel-bar"></div></div>
+    </div>
+    <div class="stat">
+      <div class="label">SURVEY DATA</div>
+      <div class="value" id="data-value">0</div>
+    </div>
+    <div class="stat clock">
+      <div class="label">MISSION CLOCK</div>
+      <div class="value" id="clock-value">12:00</div>
+    </div>
+  </div>
+
+  <div id="dest-panel" class="panel">
+    <h2>DESTINATIONS</h2>
+    <div id="dest-list"></div>
+  </div>
+
+  <div id="log-panel" class="panel">
+    <h2>DISCOVERY LOG</h2>
+    <div id="log-list"></div>
+  </div>
+
+  <div id="minimap-wrap" class="panel">
+    <div class="mini-label">SYSTEM CHART &middot; ? = UNCHARTED</div>
+    <canvas id="minimap" width="220" height="220"></canvas>
+  </div>
+
+  <div id="banner">
+    <div id="banner-title"></div>
+    <div id="banner-text"></div>
+  </div>
+
+  <div id="survey-status">APPROACH A WORLD AND PRESS E TO SURVEY</div>
+
+  <div id="controls-hint">W / &uarr; THRUST &nbsp;&middot;&nbsp; A D / &larr; &rarr; STEER &nbsp;&middot;&nbsp; SPACE SCAN &nbsp;&middot;&nbsp; E SURVEY &nbsp;&middot;&nbsp; CLICK A WORLD TO SET COURSE</div>
+
+  <div id="phase-overlay">
+    <div id="phase-title"></div>
+    <div id="phase-text"></div>
+    <div id="phase-hint">REFRESH THE PAGE TO FLY THE EXPEDITION AGAIN</div>
+  </div>
+</div>
+
+<script type="module" src="./src/shots.js"></script>
+<script type="module">
+  import { startGame } from './src/main.js';
+  const params = new URLSearchParams(window.location.search);
+  startGame(params.get('shot'));
+</script>
+</body>
+</html>
